@@ -35,6 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CAPTURE_JS = (Path(__file__).parent / "capture.js").read_text()
 VIEWPORT = {"width": 1288, "height": 812}  # multiple of 28 -> UI-TARS smart_resize is identity
 START_URL = {"send_email": "/mail", "file_email": "/mail", "calendar": "/calendar", "organize_files": "/drive"}
+from apps.long_tasks import LONG_SKILLS  # noqa: E402
+START_URL.update({t: "/mail" for t in LONG_SKILLS})  # long tasks start in Mail
 FRAME_INTERVAL_S = 0.1
 
 

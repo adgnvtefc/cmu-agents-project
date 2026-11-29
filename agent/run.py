@@ -1,4 +1,4 @@
-"""Online evaluation: UI-TARS (MLX, optional LoRA adapter) operates the mock workspace live.
+"""Online evaluation: UI-TARS (MLX or torch via agent.backend, optional LoRA adapter) operates the mock workspace live.
 
 One episode = reset app state for (persona, task) -> loop {screenshot -> model -> execute} until
 `finished` or the step cap -> run the checker on final state.
@@ -15,8 +15,7 @@ import time
 from pathlib import Path
 
 import httpx
-from mlx_vlm import generate, load
-from mlx_vlm.prompt_utils import apply_chat_template
+from agent.backend import apply_chat_template, default_model, generate, load
 from playwright.async_api import async_playwright
 
 from agent.uitars import build_messages, parse_response
@@ -154,7 +153,7 @@ async def run_episode(model, processor, browser, base: str, persona: str, task_i
 
 async def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="models/UI-TARS-1.5-7B-mlx-bf16")
+    ap.add_argument("--model", default=default_model())
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--persona", nargs="+", required=True)
     ap.add_argument("--tasks", nargs="+", required=True)

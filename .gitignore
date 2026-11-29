@@ -9,3 +9,5 @@ data/
 results/
 skills/
 .claude/scheduled_tasks.lock
+logs/
+data_oracle_*.log

@@ -14,6 +14,7 @@ import httpx
 from playwright.async_api import async_playwright
 
 from apps.personas import PERSONAS
+from apps.long_tasks import long_task_ids
 from apps.tasks import task_ids
 from recorder import oracle
 from recorder.record import ROOT, record_one
@@ -23,6 +24,7 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "data" / "oracle"))
     ap.add_argument("--personas", nargs="+", default=list(PERSONAS))
+    ap.add_argument("--long", action="store_true", help="record the long tasks (Experiment 3) instead")
     ap.add_argument("--base", default="http://127.0.0.1:8917")
     args = ap.parse_args()
     out = Path(args.out)
@@ -30,7 +32,7 @@ async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         for persona in args.personas:
-            for tid in task_ids():
+            for tid in (long_task_ids() if args.long else task_ids()):
                 if list((out / persona / tid).glob("*/meta.json")):
                     continue
                 before = httpx.post(f"{args.base}/__reset", json={"persona": persona, "task_id": tid})

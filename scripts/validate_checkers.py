@@ -13,6 +13,7 @@ from playwright.async_api import async_playwright
 
 from apps.checkers import check
 from apps.personas import PERSONAS
+from apps.long_tasks import long_task_ids
 from apps.tasks import get_task, task_ids
 from recorder import oracle
 from recorder.record import START_URL, VIEWPORT
@@ -22,12 +23,13 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8917")
     ap.add_argument("--only", default="")
+    ap.add_argument("--long", action="store_true", help="validate the long tasks (Experiment 3) instead")
     args = ap.parse_args()
     oracle.PAUSE = 0.02
     failures = 0
     async with async_playwright() as p, httpx.AsyncClient(base_url=args.base) as api:
         browser = await p.chromium.launch()
-        for tid in task_ids():
+        for tid in (long_task_ids() if args.long else task_ids()):
             if args.only and not tid.startswith(args.only):
                 continue
             for persona in PERSONAS:

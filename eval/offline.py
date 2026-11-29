@@ -12,8 +12,7 @@ import json
 import time
 from pathlib import Path
 
-from mlx_vlm import generate, load
-from mlx_vlm.prompt_utils import apply_chat_template
+from agent.backend import apply_chat_template, default_model, generate, load
 
 from agent.uitars import build_messages, parse_response, to_uitars
 from eval.scoring import score
@@ -23,7 +22,7 @@ from agent.context import demos_context, load_demos
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True)
+    ap.add_argument("--model", default=default_model())
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--demos", nargs="+", required=True)
     ap.add_argument("--out", required=True)

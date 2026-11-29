@@ -282,6 +282,9 @@ _get_task_base = get_task
 
 
 def get_task(task_id: str) -> dict:  # noqa: F811  (extends the definition above)
+    from .long_tasks import get_long_task, is_long
+    if is_long(task_id):
+        return get_long_task(task_id)
     skill, k = task_id.rsplit("_", 1)
     if int(k) >= SYN_START:
         t = _synthetic(skill, int(k) - SYN_START)

@@ -1,4 +1,5 @@
-"""Train the LoRA adapters for each condition in PLAN.md, locally with mlx-vlm.
+"""Train the LoRA adapters for each condition in PLAN.md: mlx-vlm on macOS, PyTorch+PEFT on CUDA
+(train/lora_torch.py, same CLI). Pick with BACKEND=mlx|torch (see agent/backend.py).
 
   C3  per-(user, skill):        that user's 5 train demos of the skill
   C5  same skill, other users:  the other users' train demos of the skill (personalization control)
@@ -20,12 +21,15 @@ import sys
 import time
 from pathlib import Path
 
+from agent.backend import BACKEND, default_model
 from apps.personas import PERSONAS
 from apps.tasks import SKILLS
 from train.build_sft import demo_samples
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT / "models" / "UI-TARS-1.5-7B-mlx-bf16"
+MODEL = Path(default_model())
+TRAINER = "mlx_vlm.train" if BACKEND == "mlx" else "train.lora_torch"
+ADAPTER_FILE = "adapters.safetensors" if BACKEND == "mlx" else "adapter_model.safetensors"
 
 
 def reported_losses(log_path: Path) -> list[float]:
@@ -43,7 +47,7 @@ def run_guarded(cmd: list[str], log_path: Path) -> tuple[int, bool]:
     """Run an mlx_vlm.train command; kill it if the reported loss goes NaN or blows up."""
     diverged = False
     with open(log_path, "w") as log:
-        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
         while proc.poll() is None:
             time.sleep(10)
             losses = reported_losses(log_path)
@@ -99,7 +103,7 @@ def main():
     root = Path(args.demos_root)
     for pkey, skey, tp, ts in jobs(args.condition, args.personas, args.skills):
         out = ROOT / "adapters" / root.name / args.condition / pkey / skey / f"seed{args.seed}"
-        if (out / "adapters.safetensors").exists():
+        if (out / ADAPTER_FILE).exists():
             print(f"skip {out} (exists)")
             continue
         demos = train_demos(root, tp, ts)
@@ -112,7 +116,7 @@ def main():
         with open(data / "train.jsonl", "w") as fh:
             for r in rows:
                 fh.write(json.dumps(r) + "\n")
-        cmd = [sys.executable, "-m", "mlx_vlm.train", "--model", str(MODEL), "--data", str(data),
+        cmd = [sys.executable, "-m", TRAINER, "--model", str(MODEL), "--data", str(data),
                "--train-type", "lora", "--lora-rank", str(args.rank), "--lora-alpha", str(args.alpha),
                "--lora-dropout", "0.05", "--learning-rate", str(args.lr), "--warmup-steps", str(args.warmup),
                "--batch-size", "1", "--iters", str(args.epochs * len(rows)), "--steps-per-report", "10",
@@ -127,12 +131,12 @@ def main():
         info = {"condition": args.condition, "persona": pkey, "skill": skey, "train_personas": tp,
                 "train_skills": ts, "demos": [str(d) for d in demos], "samples": len(rows),
                 "epochs": args.epochs, "lr": args.lr, "rank": args.rank, "alpha": args.alpha, "warmup": args.warmup,
-                "n_images": args.n_images, "seed": args.seed, "returncode": rc,
+                "n_images": args.n_images, "seed": args.seed, "backend": BACKEND, "returncode": rc,
                 "minutes": round((time.time() - t0) / 60, 1), "losses": losses, "diverged": diverged}
         (out / "run.json").write_text(json.dumps(info, indent=1))
         print(f"  done rc={rc} diverged={diverged} losses={losses[:2]}..{losses[-2:]} in {info['minutes']} min → {out}", flush=True)
         if diverged:
-            (out / "adapters.safetensors").unlink(missing_ok=True)
+            (out / ADAPTER_FILE).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -1,15 +1,24 @@
 """C2: induce a SKILL.md from a user's demos of one skill.
 
 The writer sees the same information as the other arms (instructions, step thoughts, actions with
-the element each click hit and the text typed), never the persona card. Default writer is a local
-model (Qwen2.5-VL-7B-Instruct, text-only); PLAN.md calls for a frontier model, so swap the writer
-when an API key is available and regenerate.
+the element each click hit and the text typed), never the persona card.
 
-  uv run python -m agent.skillfile --demos-root data/oracle --personas alice --skills calendar
-Output: skills/<demos-root name>/<persona>/<skill>.md
+Writers (--writer):
+  claude:<model>   Claude API (default claude:claude-opus-5-5; needs ANTHROPIC_API_KEY). PLAN.md's C2.
+  local:<path>     local VLM through agent.backend (MLX or torch), the earlier 7B baseline.
+Variants (--variant), Experiment 2 in EXPERIMENTS_PLAN.md:
+  full     procedure + habits (the original prompt)
+  shots    full, plus the screenshot before the last action of up to 2 demos (Claude writer only)
+  habits   only the user's habits, no procedure
+
+  uv run python -m agent.skillfile --demos-root data/oracle --personas alice --skills calendar \
+      [--writer claude:claude-opus-5-5] [--variant full]
+Output: skills/<demos-root name>[_<tag>]/<persona>/<skill>.md (tag from --tag, default: none for
+claude/full, otherwise "<writer kind>_<variant>").
 """
 
 import argparse
+import base64
 import json
 from pathlib import Path
 
@@ -19,7 +28,8 @@ from apps.personas import PERSONAS
 from apps.tasks import SKILLS
 
 ROOT = Path(__file__).resolve().parents[1]
-WRITER = "mlx-community/Qwen2.5-VL-7B-Instruct-8bit"
+WRITER = "claude:claude-opus-5-5"
+LOCAL_DEFAULT = "mlx-community/Qwen2.5-VL-7B-Instruct-8bit"
 
 PROMPT = """Below are {n} recorded demonstrations of ONE user doing the same kind of task in a web app.
 Write a SKILL.md that lets an assistant do NEW instances of this task exactly the way THIS user does.
@@ -55,10 +65,63 @@ def demo_text(demo_dirs: list[Path]) -> str:
     return "\n".join(out)
 
 
-def write_skill(model, processor, demo_dirs: list[Path]) -> str:
-    from mlx_vlm import generate
-    from mlx_vlm.prompt_utils import apply_chat_template
-    msgs = [{"role": "user", "content": PROMPT.format(n=len(demo_dirs), demos=demo_text(demo_dirs))}]
+HABITS_PROMPT = """Below are {n} recorded demonstrations of ONE user doing the same kind of task in a web app.
+List THIS user's habits so an assistant that already knows how to use the app can do new instances
+exactly the way this user would.
+
+# Habits: <short skill name>
+- one bullet per habit: every value or choice that stays THE SAME across the demos (addresses they
+  always add, folders, file names, durations, times of day, reminders, sign-offs, prefixes,
+  checkboxes). Quote exact strings. If a value depends on something in the instruction (e.g. morning
+  vs afternoon), state the rule and the value for each case seen.
+
+Do not describe how to operate the app. Only use information from the demos. Under 120 words.
+
+{demos}
+"""
+
+SHOTS_NOTE = """
+The images show the screen right before the final action of the first demonstrations (the
+completed form or view), so you can see settings that the action log may not spell out.
+"""
+
+
+def key_frames(demo_dirs: list[Path], k: int = 2) -> list[Path]:
+    out = []
+    for d in demo_dirs[:k]:
+        steps = [json.loads(line) for line in (d / "steps.jsonl").read_text().splitlines()]
+        if len(steps) >= 2:
+            out.append(d / steps[-2]["obs"])
+    return out
+
+
+def build_prompt(demo_dirs: list[Path], variant: str) -> str:
+    tmpl = HABITS_PROMPT if variant == "habits" else PROMPT
+    text = tmpl.format(n=len(demo_dirs), demos=demo_text(demo_dirs))
+    return text + (SHOTS_NOTE if variant == "shots" else "")
+
+
+def write_skill_claude(model_id: str, demo_dirs: list[Path], variant: str) -> str:
+    import anthropic
+    client = anthropic.Anthropic()
+    content = []
+    if variant == "shots":
+        for f in key_frames(demo_dirs):
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                            "data": base64.standard_b64encode(f.read_bytes()).decode()}})
+    content.append({"type": "text", "text": build_prompt(demo_dirs, variant)})
+    resp = client.beta.messages.create(
+        model=model_id, max_tokens=16000, output_config={"effort": "high"},
+        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+        messages=[{"role": "user", "content": content}])
+    if resp.stop_reason == "refusal":
+        raise RuntimeError(f"writer refused: {resp.stop_details}")
+    return "".join(b.text for b in resp.content if b.type == "text").strip()
+
+
+def write_skill(model, processor, demo_dirs: list[Path], variant: str = "full") -> str:
+    from agent.backend import apply_chat_template, generate
+    msgs = [{"role": "user", "content": [{"type": "text", "text": build_prompt(demo_dirs, variant)}]}]
     prompt = apply_chat_template(processor, model.config, msgs, num_images=0)
     return generate(model, processor, prompt, max_tokens=600, temperature=0.0, verbose=False).text.strip()
 
@@ -68,20 +131,37 @@ def main():
     ap.add_argument("--demos-root", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--personas", nargs="+", default=list(PERSONAS))
     ap.add_argument("--skills", nargs="+", default=SKILLS)
-    ap.add_argument("--writer", default=WRITER)
+    ap.add_argument("--writer", default=WRITER, help="claude:<model id> or local:<model path>")
+    ap.add_argument("--variant", default="full", choices=["full", "shots", "habits"])
+    ap.add_argument("--tag", default=None, help="output dir suffix (skills/<root>_<tag>)")
+    ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args()
-    from mlx_vlm import load
-    model, processor = load(args.writer)
+    kind, _, name = args.writer.partition(":")
+    if kind not in ("claude", "local"):
+        kind, name = "local", args.writer
+    name = name or LOCAL_DEFAULT
+    if args.variant == "shots" and kind != "claude":
+        ap.error("--variant shots needs the Claude writer")
+    tag = args.tag if args.tag is not None else ("" if (kind, args.variant) == ("claude", "full")
+                                                 else f"{kind}_{args.variant}")
+    model = processor = None
+    if kind == "local":
+        from agent.backend import load
+        model, processor = load(name)
     root = Path(args.demos_root)
+    out_root = ROOT / "skills" / (root.name + (f"_{tag}" if tag else ""))
     for p in args.personas:
         for s in args.skills:
             demos = load_demos(root, p, s)
-            if not demos:
+            out = out_root / p / f"{s}.md"
+            if not demos or (out.exists() and not args.overwrite):
                 continue
-            md = write_skill(model, processor, demos)
-            out = ROOT / "skills" / root.name / p / f"{s}.md"
+            md = (write_skill_claude(name, demos, args.variant) if kind == "claude"
+                  else write_skill(model, processor, demos, args.variant))
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(md + "\n")
+            (out.with_suffix(".json")).write_text(json.dumps(
+                {"writer": args.writer, "variant": args.variant, "demos": [str(d) for d in demos]}, indent=1))
             print(f"{p}/{s}: {len(demos)} demos → {out.relative_to(ROOT)}")
 
 
