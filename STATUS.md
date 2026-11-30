@@ -208,3 +208,20 @@ clicks. Adapters trained on affected demos were deleted and are being retrained.
 **In progress:** C3 for all 12 pairs (2 done), N1 (C3-short) for Alice, long demo re-recording,
 then Experiment 3 (`scripts/long_horizon.sh`) on long_mixed / long_finance / long_followup.
 Experiment 2 (Claude-written skill files) waits on an Anthropic API key.
+
+### 8a. Experiment 3, first template (Alice × long_mixed, 3 test tasks, 5 sub-goals each, step cap 90)
+Oracle demos, dated prompt, seed 0. Skill-file arms use Qwen2.5-VL-32B (4-bit) as the writer.
+
+| Arm | Full task | Sub-goals done | Sub-goals with all prefs | Pref adherence | Avg steps | Looped |
+|---|---|---|---|---|---|---|
+| C0 zero-shot | 0/3 | 13% | 0% | 7% | 34 | 2/3 |
+| C1 5 long demos in prompt | 0/3 | 27% | 0% | 23% | 54 | 0/3 |
+| C2short atomic skill files (concatenated) | 0/3 | 0% | 0% | 7% | 23 | 3/3 |
+| **C3long LoRA on 5 long demos** | 0/3 | **47%** | **27%** | **54%** | 59 | 0/3 |
+| C3short per-user LoRA on atomic demos (N1) | 0/3 | 20% | 13% | 21% | 36 | 0/3 |
+| C2long / C4 | pending (long skill files are written after the GPU 1 pipeline) | | | | | |
+
+No arm finishes a whole 5-part task, but the LoRA trained on long demos completes about 2× the
+sub-goals of in-context demos and follows 54% of preferences (C1: 23%). Short-task skill files
+pasted into the prompt do worst (the agent loops); a LoRA trained only on short tasks transfers
+weakly (20% sub-goals). One template, one persona, 3 tasks: a first signal, not a finding.
