@@ -176,3 +176,35 @@ retrained with it. A2b = A2 + SFT anchor (ORPO from C3 over every demo step). Sc
 - A2b still fails online on Alice (date typed as 11/17/2026, morning time, then loops) and is below C3 on Bob.
 - Bob's emails contain no dates, so his C3 change (75% → 88%) is retraining variance, not the date.
 - Scope: 2 of 12 pairs, scripted demos, 6 tasks each, one seed. A pilot finding, not a settled recipe.
+
+## 8. Linux/CUDA port + new experiments (Nov 28–30, branch exp/sft-skill-longhorizon)
+Plan: [EXPERIMENTS_PLAN.md](EXPERIMENTS_PLAN.md). Hardware: 2× RTX A6000 (48 GB), PyTorch + PEFT
+(`agent/backend.py`, `train/lora_torch.py`); MLX still works on macOS. UI-TARS-1.5-7B bf16: ~4 s per
+agent step, LoRA training ~6.3 s/step (26 GB peak), ~30 min per C3 adapter.
+
+**Parity with the MLX runs** (Alice × calendar, dated prompt, dev split, oracle demos, seed 0; compare §7):
+
+| Arm | Offline all (MLX → torch) | Pref-critical (torch) | Online success (MLX → torch) | Pref adherence (torch) |
+|---|---|---|---|---|
+| C0 zero-shot | 40% → 39% | 5/18 | 0/6 → 0/6 | 0% |
+| C1 demos in prompt | 88% → 82% | 18/18 | 3/6 → 3/6 | 90% |
+| C3 per-user LoRA | 81% → **96%** | 18/18 | 4/6 → **4/6** | **100%** |
+
+C0/C1 match within noise, so the port is faithful. Torch C3 is stronger offline (loss 0.0004, no
+divergence); one seed, 6 tasks. C1 still misses the video toggle on 3/6 online runs.
+
+**Recorder bug found and fixed** (`recorder/record.py`, `recorder/actions.py`, `recorder/oracle.py`):
+a screenshot that straddled a page navigation hung for its 3 s timeout, so actions in that window
+were paired with a frame of the previous page. Under load this hit 12% of clicks in the long demos
+(140/180 demos) and 4.7% in the atomic demos (33/168). Fix: 600 ms screenshot timeout, frames
+chosen by matching URL, oracle waits for navigations. Affected demos were moved to
+`data/*_stale/` and re-recorded (`scripts/rerecord_demos.sh`): atomic set now 0/1062 inconsistent
+clicks. Adapters trained on affected demos were deleted and are being retrained.
+
+**Long-trajectory tasks** (`apps/long_tasks.py`): 6 templates × 10 instances (5 train / 3 test / 2 dev),
+3–5 chained sub-goals each, calendar dates explicit; per-sub-goal success + preference checks
+(`check_long`); oracle passes / no-op fails / no cross-persona pass on the validated instances.
+
+**In progress:** C3 for all 12 pairs (2 done), N1 (C3-short) for Alice, long demo re-recording,
+then Experiment 3 (`scripts/long_horizon.sh`) on long_mixed / long_finance / long_followup.
+Experiment 2 (Claude-written skill files) waits on an Anthropic API key.
