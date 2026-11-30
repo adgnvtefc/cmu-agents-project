@@ -101,8 +101,19 @@ def build_prompt(demo_dirs: list[Path], variant: str) -> str:
     return text + (SHOTS_NOTE if variant == "shots" else "")
 
 
+def load_env(path: Path = ROOT / ".env") -> None:
+    """Read KEY=VALUE lines from the repo's gitignored .env into os.environ (without overriding)."""
+    import os
+    if path.exists():
+        for line in path.read_text().splitlines():
+            k, sep, v = line.strip().partition("=")
+            if sep and k and not k.startswith("#"):
+                os.environ.setdefault(k, v.strip().strip("'\""))
+
+
 def write_skill_claude(model_id: str, demo_dirs: list[Path], variant: str) -> str:
     import anthropic
+    load_env()
     client = anthropic.Anthropic()
     content = []
     if variant == "shots":
