@@ -12,7 +12,8 @@ for W in qwen7b qwen32b; do
     qwen7b)  M=models/Qwen2.5-VL-7B-Instruct;  Q=() ;;
     qwen32b) M=models/Qwen2.5-VL-32B-Instruct; Q=(--load-4bit) ;;
   esac
-  [ -d $M ] || { echo "missing $M"; continue; }
+  while pgrep -f "hf download Qwen/$(basename $M)" >/dev/null; do sleep 60; done  # download still running
+  [ -f $M/config.json ] || { echo "missing $M"; continue; }
   for V in full shots habits; do
     echo "[$(date +%H:%M)] $W $V"
     uv run python -m agent.skillfile --demos-root $ROOT --writer local:$M ${Q[@]+"${Q[@]}"} --variant $V --tag ${W}_$V 2>&1 | grep -v -i warn
