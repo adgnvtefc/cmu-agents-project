@@ -4,7 +4,7 @@
 # Arms (all with the dated prompt):
 #   C0        base model
 #   C1        the user's 5 long train demos as text in the prompt
-#   C2long    skill file written (Claude) from the 5 long demos
+#   C2long    skill file written (WRITER, default Qwen2.5-VL-32B) from the 5 long demos
 #   C2short   the user's 4 atomic skill files (from atomic demos), concatenated
 #   C3long    LoRA trained on the 5 long demos
 #   C3short   per-user LoRA trained on the atomic demos of all 4 skills (N1): compositional transfer
@@ -22,13 +22,11 @@ log() { echo "[$(date +%H:%M)] $*"; }
 
 log "== contexts"
 [ -s $CTX/long_${PAIR}_C1.md ] || uv run python -m agent.context $LONG $P $T > $CTX/long_${PAIR}_C1.md
-if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
-  uv run python -m agent.skillfile --demos-root $LONG --personas $P --skills $T
-  uv run python -m agent.skillfile --demos-root $ATOM --personas $P
-fi
-[ -s $SK/oracle_long/$P/$T.md ] && { echo "## Skill notes for this user"; cat $SK/oracle_long/$P/$T.md; } > $CTX/long_${PAIR}_C2long.md
-if ls $SK/oracle/$P/*.md >/dev/null 2>&1; then
-  { echo "## Skill notes for this user"; for f in $SK/oracle/$P/*.md; do cat $f; echo; done; } > $CTX/long_${PAIR}_C2short.md
+# skill files come from scripts/skill_writers.sh (WRITER tag, default the Qwen2.5-VL-32B full variant)
+W=${WRITER:-qwen32b_full}
+[ -s $SK/oracle_long_$W/$P/$T.md ] && { echo "## Skill notes for this user"; cat $SK/oracle_long_$W/$P/$T.md; } > $CTX/long_${PAIR}_C2long.md
+if ls $SK/oracle_$W/$P/*.md >/dev/null 2>&1; then
+  { echo "## Skill notes for this user"; for f in $SK/oracle_$W/$P/*.md; do cat $f; echo; done; } > $CTX/long_${PAIR}_C2short.md
 fi
 
 log "== adapters"
@@ -47,7 +45,12 @@ for C in C0 C1 C2long C2short C3long C3short C4; do
   esac
   for a in "${ARGS[@]}"; do case $a in --*) ;; *) [ -e "$a" ] || { log "skip $C (missing $a)"; continue 2; } ;; esac; done
   ON=results/online_long/oracle/$PAIR/$C
-  [ -d $ON ] || uv run python -m agent.run --persona $P --tasks $TEST --base $BASE --max-steps $MAX ${ARGS[@]+"${ARGS[@]}"} --out $ON 2>&1 | grep -v -i warn
+  if [ ! -f $ON/.done ]; then
+    mkdir -p $ON
+    uv run python -m agent.run --persona $P --tasks $TEST --base $BASE --max-steps $MAX ${ARGS[@]+"${ARGS[@]}"} --out $ON > $ON/run.log 2>&1 \
+      && touch $ON/.done || log "FAILED $C (see $ON/run.log)"
+    grep -E "success=" $ON/run.log
+  fi
   log "done online $C"
 done
 
