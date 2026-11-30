@@ -335,3 +335,19 @@ matters: 32B ≈ 7B, and adding screenshots or reducing to habits does not help.
 file to the LoRA hurts it (16 vs 30 of 36): the adapter was trained without that text in the prompt,
 so the extra context moves it off its training distribution. The demonstrated knowledge works best
 in the weights alone.
+
+### 8h. Experiment 3, second persona (Bob × long_followup, 3 test tasks)
+
+| Arm | Full task | Sub-goals done | Sub-goals with all prefs | Pref adherence | Looped |
+|---|---|---|---|---|---|
+| C0 zero-shot | 0/3 | 22% | 0% | 11% | 3/3 |
+| C1 long demos in prompt | 0/3 | 56% | 11% | 38% | 0/3 |
+| C2long skill file from long demos | 0/3 | 0% | 0% | 0% | 3/3 |
+| C2short atomic skill files | 0/3 | 0% | 0% | 0% | 3/3 |
+| **C3long LoRA on long demos** | **2/3** | **89%** | **89%** | **100%** | 0/3 |
+| C3short LoRA on atomic demos | 0/3 | 56% | 22% | 73% | 0/3 |
+| C4 LoRA + skill file | 1/3 | 67% | 56% | 92% | 0/3 |
+
+Bob reproduces Alice's long_followup result exactly for C3long (2/3 tasks, 89% sub-goals, 100%
+prefs). Skill files alone fail outright for Bob (the agent loops), and adding one to the LoRA again
+costs a task (C4 1/3 vs C3long 2/3).
