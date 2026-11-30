@@ -252,3 +252,17 @@ never saves the event, 6/6 loop or time out; for Alice it saves the event on the
 without the topic keyword in the title)
 and drops preferences inside long free text (send_email sign-offs/prefixes). Caveat: oracle demos are
 identical in procedure, which favours a LoRA; human demos will vary more. One seed.
+
+### 8c. Experiment 3, second template (Alice × long_finance, 3 test tasks, 5 sub-goals each)
+
+| Arm | Full task | Sub-goals done | Sub-goals with all prefs | Pref adherence | Avg steps | Looped |
+|---|---|---|---|---|---|---|
+| C0 zero-shot | 0/3 | 7% | 0% | 18% | 18 | 3/3 |
+| C1 5 long demos in prompt | 0/3 | 33% | 13% | 35% | 35 | 1/3 |
+| C2short atomic skill files | 0/3 | 7% | 0% | 18% | 29 | 3/3 |
+| **C3long LoRA on 5 long demos** | **1/3** | **67%** | **67%** | **83%** | 42 | 0/3 |
+| C3short per-user LoRA on atomic demos | 0/3 | 7% | 0% | 18% | 23 | 0/3 |
+
+Same ordering as long_mixed, wider gap: the long-demo LoRA completes 2× the sub-goals of in-context
+demos with all preferences on every sub-goal it finishes, and solves one whole 5-part task. A LoRA
+trained only on short tasks does not transfer (7% sub-goals); C2long/C4 pending.

@@ -11,6 +11,7 @@ One episode = reset app state for (persona, task) -> loop {screenshot -> model -
 import argparse
 import asyncio
 import json
+import re
 import time
 from pathlib import Path
 
@@ -28,7 +29,25 @@ KEY_NAMES = {"ctrl": "ControlOrMeta", "cmd": "ControlOrMeta", "meta": "ControlOr
              "shift": "Shift", "alt": "Alt", "home": "Home", "end": "End", "pageup": "PageUp", "pagedown": "PageDown"}
 
 
+def _key(k: str) -> str:
+    """Model key name -> Playwright key name (f2 -> F2, pgdn -> PageDown, a -> a)."""
+    kl = k.lower()
+    if kl in KEY_NAMES:
+        return KEY_NAMES[kl]
+    if re.fullmatch(r"f([1-9]|1[0-2])", kl):
+        return kl.upper()
+    return {"pgdn": "PageDown", "pgup": "PageUp", "return": "Enter", "del": "Delete"}.get(kl, k)
+
+
 async def execute(page, action: dict) -> str:
+    """Apply a parsed UI-TARS action; a failing action is reported, never crashes the episode."""
+    try:
+        return await _execute(page, action)
+    except Exception as e:  # noqa: BLE001  (e.g. a key name Playwright does not know)
+        return f"action failed: {type(e).__name__}: {str(e)[:120]}"
+
+
+async def _execute(page, action: dict) -> str:
     """Apply a parsed UI-TARS action to the page. Returns '' or an error note."""
     t = action["type"]
     try:
@@ -52,7 +71,7 @@ async def execute(page, action: dict) -> str:
         if submit:
             await page.keyboard.press("Enter")
     elif t == "hotkey":
-        keys = [KEY_NAMES.get(k.lower(), k) for k in action.get("keys", [])]
+        keys = [_key(k) for k in action.get("keys", [])]
         if keys:
             await page.keyboard.press("+".join(keys))
     elif t == "scroll":
