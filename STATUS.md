@@ -292,3 +292,18 @@ sub-goals of in-context demos on every template. Transfer from a short-task LoRA
 template: strong when the long task is mostly the same short skills in sequence (long_followup:
 78% sub-goals), weak on mixed or finance chains (7–20%). Pasting short-task skill files into the
 prompt hurts (loops). Pending: C2long / C4 (skill file written from the long demos), other personas.
+
+### 8f. Experiment 3 with the long-demo skill file (C2long) and LoRA + skill file (C4), Alice, 3 templates
+Skill files written by Qwen2.5-VL-32B (4-bit) from the same 5 long demos. Sub-goals done / pref adherence:
+
+| Arm | long_mixed | long_finance | long_followup | Mean sub-goals | Mean adherence | Full tasks |
+|---|---|---|---|---|---|---|
+| C1 long demos in prompt | 27% / 23% | 33% / 35% | 44% / 28% | 35% | 29% | 0/9 |
+| C2long skill file from long demos | 27% / 14% | 13% / 24% | 22% / 17% | 21% | 18% | 0/9 |
+| **C3long LoRA on long demos** | 47% / 54% | **67% / 83%** | **89% / 100%** | **68%** | **79%** | **3/9** |
+| C4 LoRA + skill file | **60% / 82%** | 67% / 78% | 44% / 54% | 57% | 71% | 1/9 |
+
+The skill file alone is weaker than raw demos in context (21% vs 35% sub-goals). Adding it to the
+LoRA helps on the most heterogeneous template (long_mixed) but hurts on long_followup, so pooled the
+LoRA alone stays best: H3 ("C4 ≥ best single arm") does not hold here. One persona, 3 tasks per
+template; Bob and Carol runs started (GPU 1).
