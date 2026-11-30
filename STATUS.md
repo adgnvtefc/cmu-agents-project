@@ -330,7 +330,7 @@ Online success + all prefs by skill (out of 9): C2-32B-full send 2, file 6, cale
 C4 send 5, file 6, calendar 2, organize 3; C3 send 8, file 8, calendar 6, organize 8.
 
 Findings: (1) a skill file is about as good as raw demos in context (8–9 vs 7 of 36 with all prefs),
-not better; neither fixes calendar (0/9: the agent never saves the event). (2) The writer barely
+not better; neither fixes calendar (0/9 for every C2 variant; the runs inspected loop on the event form). (2) The writer barely
 matters: 32B ≈ 7B, and adding screenshots or reducing to habits does not help. (3) Adding the skill
 file to the LoRA hurts it (16 vs 30 of 36): the adapter was trained without that text in the prompt,
 so the extra context moves it off its training distribution. The demonstrated knowledge works best
