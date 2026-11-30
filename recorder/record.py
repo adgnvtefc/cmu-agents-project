@@ -18,6 +18,7 @@ Output: data/raw/<persona>/<task_id>/<timestamp>/
 
 import argparse
 import asyncio
+import os
 import json
 import sys
 import time
@@ -100,13 +101,18 @@ async def record_one(browser, base: str, persona: str, task_id: str, driver=None
                         elements = await page.evaluate("window.__elementMap ? window.__elementMap() : null")
                     except Exception:
                         elements = None
-                    png = await page.screenshot(type="png", timeout=3000)
+                    png = await page.screenshot(type="png", timeout=600)  # a screenshot that straddles a navigation can hang until timeout; retry fast
                     if page.url == url0:
-                        frames.append(Frame(t0, time.time(), png, elements))
+                        frames.append(Frame(t0, time.time(), png, elements, url0))
+                        if os.environ.get("REC_DEBUG"):
+                            print(f"FRAME {t0:.3f}-{time.time():.3f} {url0[-30:]} n_el={len(elements or [])}", file=sys.stderr)
+                    elif os.environ.get("REC_DEBUG"):
+                        print(f"DROP  {t0:.3f} {url0[-30:]} -> {page.url[-30:]}", file=sys.stderr)
                     if len(frames) > 60:
                         del frames[:-60]
-                except Exception:
-                    pass
+                except Exception as e:  # navigation mid-capture etc.; retry on the next tick
+                    if os.environ.get("REC_DEBUG"):
+                        print(f"ERR   {t0:.3f} {time.time() - t0:.2f}s {type(e).__name__}: {str(e)[:120]}", file=sys.stderr)
                 await asyncio.sleep(FRAME_INTERVAL_S)
 
         builder = ActionBuilder()
@@ -124,6 +130,8 @@ async def record_one(browser, base: str, persona: str, task_id: str, driver=None
                     t, ev = await asyncio.wait_for(queue.get(), timeout=0.1)
                 except asyncio.TimeoutError:
                     continue
+                if os.environ.get("REC_DEBUG"):
+                    print(f"EVENT {t:.3f} {ev['kind']} {ev.get('url', '')[-30:]} {(ev.get('target') or {}).get('id')}", file=sys.stderr)
                 builder.feed(t, ev, frames)
             await asyncio.sleep(0.6)  # let the last action settle before the final frame
             while not queue.empty():

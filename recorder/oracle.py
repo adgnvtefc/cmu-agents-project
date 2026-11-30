@@ -19,8 +19,13 @@ async def click(page, selector: str):
     loc = page.locator(selector).first
     await loc.scroll_into_view_if_needed()
     box = await loc.bounding_box()
+    url0 = page.url
     await page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    await asyncio.sleep(0.15)  # let a navigation start, else wait_for_load_state returns at once
     try:
+        if page.url != url0:
+            await page.wait_for_load_state("load", timeout=3000)
+            await asyncio.sleep(0.3)  # recorder needs a frame of the new page before the next action
         await page.wait_for_load_state("load", timeout=3000)
     except Exception:
         pass

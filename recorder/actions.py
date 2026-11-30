@@ -20,6 +20,7 @@ class Frame:
     t_end: float
     png: bytes
     elements: list | None = None  # interactive-element map captured with this frame
+    url: str | None = None  # page URL when the frame was captured
 
 
 @dataclass
@@ -47,9 +48,15 @@ class ActionBuilder:
         self.settle_s = settle_s
 
     # -- frame choice -----------------------------------------------------------------------
-    def choose_frame(self, frames: list[Frame], t: float) -> tuple[Frame | None, bool]:
-        """Latest frame fully captured before t. Stale if not captured well after the previous event."""
+    def choose_frame(self, frames: list[Frame], t: float, url: str | None = None) -> tuple[Frame | None, bool]:
+        """Latest frame fully captured before t. Stale if not captured well after the previous event.
+
+        Frames from a different page than the event's (url), or without an element map, are skipped
+        when a matching frame exists: right after a navigation the last frame often shows the old page.
+        """
         cands = [f for f in frames if f.t_end < t - 0.02]
+        good = [f for f in cands if f.elements is not None and (url is None or f.url is None or f.url == url)]
+        cands = good or cands
         if not cands:
             return None, True
         f = cands[-1]
@@ -92,7 +99,7 @@ class ActionBuilder:
     # -- feeding ----------------------------------------------------------------------------
     def feed(self, t: float, ev: dict, frames: list[Frame]):
         kind = ev["kind"]
-        frame, stale = self.choose_frame(frames, t)
+        frame, stale = self.choose_frame(frames, t, ev.get("url"))
 
         if kind == "wheel":
             if self.pending and self.pending.kind == "scroll" and t - self.pending.data["t_last"] < WHEEL_GAP_S:
