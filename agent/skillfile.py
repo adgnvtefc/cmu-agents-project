@@ -8,7 +8,7 @@ Writers (--writer):
   local:<path>     local VLM through agent.backend (MLX or torch), the earlier 7B baseline.
 Variants (--variant), Experiment 2 in EXPERIMENTS_PLAN.md:
   full     procedure + habits (the original prompt)
-  shots    full, plus the screenshot before the last action of up to 2 demos (Claude writer only)
+  shots    full, plus the screenshot before the last action of up to 2 demos (needs a vision writer)
   habits   only the user's habits, no procedure
 
   uv run python -m agent.skillfile --demos-root data/oracle --personas alice --skills calendar \
@@ -131,10 +131,13 @@ def write_skill_claude(model_id: str, demo_dirs: list[Path], variant: str) -> st
 
 
 def write_skill(model, processor, demo_dirs: list[Path], variant: str = "full") -> str:
+    """Local VLM writer (agent.backend). The 'shots' variant passes the key frames as images."""
     from agent.backend import apply_chat_template, generate
-    msgs = [{"role": "user", "content": [{"type": "text", "text": build_prompt(demo_dirs, variant)}]}]
-    prompt = apply_chat_template(processor, model.config, msgs, num_images=0)
-    return generate(model, processor, prompt, max_tokens=600, temperature=0.0, verbose=False).text.strip()
+    imgs = [str(f) for f in key_frames(demo_dirs)] if variant == "shots" else []
+    content = [{"type": "image"} for _ in imgs] + [{"type": "text", "text": build_prompt(demo_dirs, variant)}]
+    prompt = apply_chat_template(processor, model.config, [{"role": "user", "content": content}], num_images=len(imgs))
+    return generate(model, processor, prompt, image=imgs or None, max_tokens=800, temperature=0.0,
+                    verbose=False).text.strip()
 
 
 def main():
@@ -146,19 +149,18 @@ def main():
     ap.add_argument("--variant", default="full", choices=["full", "shots", "habits"])
     ap.add_argument("--tag", default=None, help="output dir suffix (skills/<root>_<tag>)")
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--load-4bit", action="store_true", help="local writer in 4-bit (e.g. Qwen2.5-VL-32B)")
     args = ap.parse_args()
     kind, _, name = args.writer.partition(":")
     if kind not in ("claude", "local"):
         kind, name = "local", args.writer
     name = name or LOCAL_DEFAULT
-    if args.variant == "shots" and kind != "claude":
-        ap.error("--variant shots needs the Claude writer")
     tag = args.tag if args.tag is not None else ("" if (kind, args.variant) == ("claude", "full")
                                                  else f"{kind}_{args.variant}")
     model = processor = None
     if kind == "local":
         from agent.backend import load
-        model, processor = load(name)
+        model, processor = load(name, load_4bit=args.load_4bit)
     root = Path(args.demos_root)
     out_root = ROOT / "skills" / (root.name + (f"_{tag}" if tag else ""))
     for p in args.personas:

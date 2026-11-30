@@ -51,10 +51,19 @@ else:
                 setattr(ip, k, v)
         return proc
 
-    def load(model_path: str, adapter_path: str | None = None, dtype=None):
+    def load(model_path: str, adapter_path: str | None = None, dtype=None, load_4bit: bool = False):
+        """load_4bit: NF4 weights via bitsandbytes (e.g. a 32B writer on one 48 GB GPU)."""
         from transformers import AutoModelForImageTextToText
-        model = AutoModelForImageTextToText.from_pretrained(
-            model_path, dtype=dtype or torch.bfloat16, attn_implementation="sdpa").to(_device())
+        if load_4bit:
+            from transformers import BitsAndBytesConfig
+            q = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                   bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
+            model = AutoModelForImageTextToText.from_pretrained(
+                model_path, quantization_config=q, dtype=torch.bfloat16, attn_implementation="sdpa",
+                device_map={"": _device()})
+        else:
+            model = AutoModelForImageTextToText.from_pretrained(
+                model_path, dtype=dtype or torch.bfloat16, attn_implementation="sdpa").to(_device())
         if adapter_path:
             if not (Path(adapter_path) / "adapter_config.json").exists():
                 raise FileNotFoundError(f"{adapter_path} is not a PEFT adapter (MLX adapters need BACKEND=mlx)")
