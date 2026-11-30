@@ -247,6 +247,8 @@ Online by skill (success / success+all prefs, out of 9):
 
 On scripted demos the per-user LoRA dominates on every skill: it completes 32/36 tasks and gets
 every preference right on 30, against 7/36 for in-context demos. C1 knows the preferences
-offline (it often types the right values) but fails online on calendar (0/9: never saves the event)
+offline (it often types the right values) but fails online on calendar (0/9: for Bob and Carol it
+never saves the event, 6/6 loop or time out; for Alice it saves the event on the wrong date, one day off,
+without the topic keyword in the title)
 and drops preferences inside long free text (send_email sign-offs/prefixes). Caveat: oracle demos are
 identical in procedure, which favours a LoRA; human demos will vary more. One seed.
