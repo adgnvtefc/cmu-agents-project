@@ -25,6 +25,7 @@ from pathlib import Path
 from agent.context import load_demos
 from agent.thoughts import template_thought
 from apps.personas import PERSONAS
+from apps.long_tasks import LONG_SKILLS
 from apps.tasks import SKILLS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -144,7 +145,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--demos-root", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--personas", nargs="+", default=list(PERSONAS))
-    ap.add_argument("--skills", nargs="+", default=SKILLS)
+    ap.add_argument("--skills", nargs="+", default=SKILLS + LONG_SKILLS,
+                    help="skills/long templates to write (those without demos under the root are skipped)")
     ap.add_argument("--writer", default=WRITER, help="claude:<model id> or local:<model path>")
     ap.add_argument("--variant", default="full", choices=["full", "shots", "habits"])
     ap.add_argument("--tag", default=None, help="output dir suffix (skills/<root>_<tag>)")
