@@ -225,3 +225,28 @@ No arm finishes a whole 5-part task, but the LoRA trained on long demos complete
 sub-goals of in-context demos and follows 54% of preferences (C1: 23%). Short-task skill files
 pasted into the prompt do worst (the agent loops); a LoRA trained only on short tasks transfers
 weakly (20% sub-goals). One template, one persona, 3 tasks: a first signal, not a finding.
+
+### 8b. Experiment 1: all 12 (user, skill) pairs, test split (36 tasks)
+Oracle demos (re-recorded with the recorder fix), dated prompt, seed 0, per-user LoRA recipe
+unchanged (r16, α16, lr 5e-5, 4 epochs). Offline = teacher-forced next action on the 3 test demos
+per pair (365 steps); online = live agent on the 3 test tasks per pair, checker on the final state.
+
+| Arm | Offline step acc. | Online success | Success + all prefs | Pref adherence | Looped |
+|---|---|---|---|---|---|
+| C0 zero-shot | 37.3% | 18/36 | 0/36 | 22% | 12/36 |
+| C1 5 demos in prompt | 77.0% | 22/36 | 7/36 | 43% | 7/36 |
+| **C3 per-user LoRA** | **96.7%** | **32/36** | **30/36** | **97%** | **0/36** |
+
+Online by skill (success / success+all prefs, out of 9):
+
+| Arm | send_email | file_email | calendar | organize_files |
+|---|---|---|---|---|
+| C0 | 7 / 0 | 8 / 0 | 0 / 0 | 3 / 0 |
+| C1 | 9 / 0 | 9 / 5 | 0 / 0 | 4 / 2 |
+| C3 | 9 / 8 | 8 / 8 | 6 / 6 | 9 / 8 |
+
+On scripted demos the per-user LoRA dominates on every skill: it completes 32/36 tasks and gets
+every preference right on 30, against 7/36 for in-context demos. C1 knows the preferences
+offline (it often types the right values) but fails online on calendar (0/9: never saves the event)
+and drops preferences inside long free text (send_email sign-offs/prefixes). Caveat: oracle demos are
+identical in procedure, which favours a LoRA; human demos will vary more. One seed.
