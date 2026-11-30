@@ -307,3 +307,31 @@ The skill file alone is weaker than raw demos in context (21% vs 35% sub-goals).
 LoRA helps on the most heterogeneous template (long_mixed) but hurts on long_followup, so pooled the
 LoRA alone stays best: H3 ("C4 ≥ best single arm") does not hold here. One persona, 3 tasks per
 template; Bob and Carol runs started (GPU 1).
+
+### 8g. Experiment 2: skill files summarized from demos (all 12 pairs, 36 test tasks)
+Local writers, no API: Qwen2.5-VL-7B-Instruct (the writer used before) and Qwen2.5-VL-32B-Instruct
+(4-bit). Variants: full (procedure + habits), shots (+ screenshots of 2 completed demos), habits
+(preferences only). The agent is always UI-TARS-1.5-7B; the skill file goes in its prompt.
+
+| Arm | Offline step acc. | Online success | Success + all prefs | Pref adherence | Looped |
+|---|---|---|---|---|---|
+| C0 zero-shot | 37.3% | 18/36 | 0/36 | 22% | 12 |
+| C1 5 demos in prompt | 77.0% | 22/36 | 7/36 | 43% | 7 |
+| C2 Qwen-7B, full | 71.8% | 16/36 | 9/36 | 46% | 11 |
+| C2 Qwen-32B, full | 76.4% | 20/36 | 8/36 | 47% | 11 |
+| C2 Qwen-32B, shots | 76.4% | 14/36 | 7/36 | 40% | 11 |
+| C2 Qwen-32B, habits only | 71.8% | 19/34* | 9/34* | 47% | 10 |
+| **C3 per-user LoRA** | **96.7%** | **32/36** | **30/36** | **97%** | **0** |
+| C4 LoRA + Qwen-32B skill file | 89.0% | 21/36 | 16/36 | 75% | 0 |
+
+\* 2 episodes lost to an agent crash on an unknown key name (fixed in agent/run.py); re-run pending.
+
+Online success + all prefs by skill (out of 9): C2-32B-full send 2, file 6, calendar 0, organize 0;
+C4 send 5, file 6, calendar 2, organize 3; C3 send 8, file 8, calendar 6, organize 8.
+
+Findings: (1) a skill file is about as good as raw demos in context (8–9 vs 7 of 36 with all prefs),
+not better; neither fixes calendar (0/9: the agent never saves the event). (2) The writer barely
+matters: 32B ≈ 7B, and adding screenshots or reducing to habits does not help. (3) Adding the skill
+file to the LoRA hurts it (16 vs 30 of 36): the adapter was trained without that text in the prompt,
+so the extra context moves it off its training distribution. The demonstrated knowledge works best
+in the weights alone.
