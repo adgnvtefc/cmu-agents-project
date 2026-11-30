@@ -266,3 +266,29 @@ identical in procedure, which favours a LoRA; human demos will vary more. One se
 Same ordering as long_mixed, wider gap: the long-demo LoRA completes 2× the sub-goals of in-context
 demos with all preferences on every sub-goal it finishes, and solves one whole 5-part task. A LoRA
 trained only on short tasks does not transfer (7% sub-goals); C2long/C4 pending.
+
+### 8d. Experiment 3, third template (Alice × long_followup: email, meeting, email; 3 test tasks)
+
+| Arm | Full task | Sub-goals done | Sub-goals with all prefs | Pref adherence | Avg steps | Looped |
+|---|---|---|---|---|---|---|
+| C0 zero-shot | 0/3 | 22% | 0% | 6% | 20 | 3/3 |
+| C1 5 long demos in prompt | 0/3 | 44% | 0% | 28% | 52 | 0/3 |
+| C2short atomic skill files | 0/3 | 0% | 0% | 0% | 19 | 3/3 |
+| **C3long LoRA on 5 long demos** | **2/3** | **89%** | **89%** | **100%** | 37 | 0/3 |
+| C3short per-user LoRA on atomic demos | 1/3 (prefs 0/3) | 78% | 56% | 95% | 36 | 0/3 |
+
+### 8e. Experiment 3 so far, pooled over the 3 templates (Alice, 9 long test tasks, 39 sub-goals)
+
+| Arm | Full tasks | Sub-goals done (mean of templates) | Pref adherence (mean) |
+|---|---|---|---|
+| C0 zero-shot | 0/9 | 14% | 10% |
+| C1 long demos in prompt | 0/9 | 35% | 29% |
+| C2short atomic skill files | 0/9 | 2% | 8% |
+| **C3long LoRA on long demos** | **3/9** | **68%** | **79%** |
+| C3short LoRA on atomic demos | 1/9 | 35% | 45% |
+
+The long-demo LoRA is the only arm that finishes whole long tasks (3/9) and roughly doubles the
+sub-goals of in-context demos on every template. Transfer from a short-task LoRA depends on the
+template: strong when the long task is mostly the same short skills in sequence (long_followup:
+78% sub-goals), weak on mixed or finance chains (7–20%). Pasting short-task skill files into the
+prompt hurts (loops). Pending: C2long / C4 (skill file written from the long demos), other personas.
