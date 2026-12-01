@@ -376,7 +376,7 @@ long_followup, Alice + Bob + Carol pooled (9 tasks, 27 sub-goals):
 | C2short atomic skill files | 0/9 | 0% | 0% | 0% |
 | **C3long LoRA on long demos** | **6/9** | **89%** | **89%** | **100%** |
 | C3short LoRA on atomic demos | 2/9 | 70% | 52% | 82% |
-| C4 LoRA + skill file | 4/9 | 74% | 67% | 82% |
+| C4 LoRA + skill file | 4/9 | 67% | 63% | 82% |
 
 The long-demo LoRA gives the same result for all three users (2/3 tasks, 89% sub-goals, 100%
 prefs each). Every in-context arm (demos, skill files) solves no task with all preferences.
