@@ -22,6 +22,7 @@ dependencies = [
     "huggingface-hub[cli]>=2.4.0",
     "bitsandbytes>=0.45 ; sys_platform == 'linux'",
     "imageio-ffmpeg>=0.8.2",
+    "matplotlib>=3.11.2",
 ]
 
 [tool.uv]
