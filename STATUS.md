@@ -320,11 +320,11 @@ Local writers, no API: Qwen2.5-VL-7B-Instruct (the writer used before) and Qwen2
 | C2 Qwen-7B, full | 71.8% | 16/36 | 9/36 | 46% | 11 |
 | C2 Qwen-32B, full | 76.4% | 20/36 | 8/36 | 47% | 11 |
 | C2 Qwen-32B, shots | 76.4% | 14/36 | 7/36 | 40% | 11 |
-| C2 Qwen-32B, habits only | 71.8% | 19/34* | 9/34* | 47% | 10 |
+| C2 Qwen-32B, habits only | 71.8% | 21/36* | 10/36* | 49% | 10 |
 | **C3 per-user LoRA** | **96.7%** | **32/36** | **30/36** | **97%** | **0** |
 | C4 LoRA + Qwen-32B skill file | 89.0% | 21/36 | 16/36 | 75% | 0 |
 
-\* 2 episodes lost to an agent crash on an unknown key name (fixed in agent/run.py); re-run pending.
+\* 2 episodes first lost to an agent crash on an unknown key name were re-run after the fix (agent/run.py).
 
 Online success + all prefs by skill (out of 9): C2-32B-full send 2, file 6, calendar 0, organize 0;
 C4 send 5, file 6, calendar 2, organize 3; C3 send 8, file 8, calendar 6, organize 8.
@@ -380,3 +380,50 @@ long_followup, Alice + Bob + Carol pooled (9 tasks, 27 sub-goals):
 
 The long-demo LoRA gives the same result for all three users (2/3 tasks, 89% sub-goals, 100%
 prefs each). Every in-context arm (demos, skill files) solves no task with all preferences.
+
+### 8j. Controls: is the LoRA personal, or just "how to use the app"? (H4, H5)
+C5 = LoRA trained on the **other two users'** demos of the same skill (send_email + calendar, 6 pairs).
+C6 = one **pooled** LoRA over all users and all skills (1 epoch). Test split, same tasks as 8b.
+
+send_email + calendar (18 tasks):
+
+| Arm | Offline step acc. | Online success | Success + all prefs | Pref adherence |
+|---|---|---|---|---|
+| C0 zero-shot | 36.5% | 7/18 | 0/18 | 15% |
+| C1 demos in prompt | 78.4% | 9/18 | 0/18 | 30% |
+| **C3 this user's LoRA** | **96.4%** | **15/18** | **14/18** | **99%** |
+| C5 other users' LoRA | 64.9% | 15/18 | 0/18 | 15% |
+| C6 pooled LoRA (sub-sample) | 77.0% | 15/18 | 0/18 | 43% |
+
+All 12 pairs: C6 pooled 30/36 success, **1/36** with all prefs, 35% adherence (C3: 32/36, 30/36, 97%).
+
+**H4 holds:** a LoRA trained on other users' demos completes the task as often as the user's own
+(15/18 vs 15/18) but follows none of this user's preferences (adherence 15%, same as zero-shot).
+**H5 holds:** pooling all users teaches the app (30/36 success) but averages the preferences away
+(1/36 with all prefs). The per-user adapter carries *this user's* choices, not just app skill.
+
+## 9. Summary of the new experiments (Nov 28–30)
+All on UI-TARS-1.5-7B, oracle (scripted) demos re-recorded with the recorder fix, dated prompt,
+seed 0, 5 demos per (user, skill).
+
+1. **SFT on recorded trajectories works best (Exp 1).** A per-(user, skill) LoRA completes 32/36 short
+   test tasks and gets every preference right on 30 (in-context demos: 7/36; zero-shot: 0/36).
+2. **It is personal (controls).** The same recipe trained on other users' demos, or pooled over all
+   users, completes tasks equally often but loses the preferences (0/18 and 1/36 with all prefs).
+3. **Skill files are no better than raw demos (Exp 2).** Skill files written by Qwen-7B or Qwen-32B,
+   with or without screenshots, full or habits-only, reach 7–10/36 with all prefs, about the same as
+   demos in context. Adding a skill file to the LoRA hurts it (16 vs 30/36): the adapter was trained
+   without that text in its prompt.
+4. **Long trajectories widen the gap (Exp 3).** On 30–60-step tasks chaining 3–5 skills, the LoRA
+   trained on 5 long demos completes 68% of sub-goals across 3 templates (Alice) and, on
+   long_followup, 89% of sub-goals with 100% of preferences for all three users (6/9 full tasks).
+   No in-context arm (demos or skill files) finishes a long task with all preferences. A LoRA trained
+   only on short tasks transfers when the long task repeats those skills (70% sub-goals on
+   long_followup) but not on mixed chains (7–20%).
+
+**Caveats.** Scripted demos repeat the same procedure every time, which favours a LoRA; human demos
+will vary more. One seed, 3 test tasks per cell, 3 personas. Skill-file writers were local Qwen
+models, not a frontier model (no API credits). C5 covers 2 of 4 skills and C6 used 1 epoch.
+Experiment 3 for Bob and Carol covers long_followup only.
+
+**Not done.** LoRA recipe sweep, k ∈ {1,3,5} demos, 2nd seed, human demos, frontier-model skill writer.
