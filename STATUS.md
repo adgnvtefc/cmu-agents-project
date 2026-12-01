@@ -351,3 +351,32 @@ in the weights alone.
 Bob reproduces Alice's long_followup result exactly for C3long (2/3 tasks, 89% sub-goals, 100%
 prefs). Skill files alone fail outright for Bob (the agent loops), and adding one to the LoRA again
 costs a task (C4 1/3 vs C3long 2/3).
+
+### 8i. Experiment 3, third persona (Carol × long_followup) and all three users on long_followup
+
+Carol (3 test tasks):
+
+| Arm | Full task | Sub-goals done | Sub-goals with all prefs | Pref adherence | Looped |
+|---|---|---|---|---|---|
+| C0 zero-shot | 0/3 | 22% | 0% | 6% | 2/3 |
+| C1 long demos in prompt | 1/3 (prefs 0/3) | 56% | 0% | 35% | 1/3 |
+| C2long skill file from long demos | 0/3 | 11% | 0% | 17% | 3/3 |
+| C2short atomic skill files | 0/3 | 0% | 0% | 0% | 2/3 |
+| **C3long LoRA on long demos** | **2/3** | **89%** | **89%** | **100%** | 0/3 |
+| C3short LoRA on atomic demos | 2/3 | 78% | 78% | 78% | 0/3 |
+| C4 LoRA + skill file | 2/3 | 89% | 89% | 100% | 0/3 |
+
+long_followup, Alice + Bob + Carol pooled (9 tasks, 27 sub-goals):
+
+| Arm | Full tasks (all prefs) | Sub-goals done | Sub-goals with all prefs | Pref adherence |
+|---|---|---|---|---|
+| C0 zero-shot | 0/9 | 22% | 0% | 8% |
+| C1 long demos in prompt | 0/9 | 52% | 4% | 34% |
+| C2long skill file from long demos | 0/9 | 11% | 0% | 11% |
+| C2short atomic skill files | 0/9 | 0% | 0% | 0% |
+| **C3long LoRA on long demos** | **6/9** | **89%** | **89%** | **100%** |
+| C3short LoRA on atomic demos | 2/9 | 70% | 52% | 82% |
+| C4 LoRA + skill file | 4/9 | 74% | 67% | 82% |
+
+The long-demo LoRA gives the same result for all three users (2/3 tasks, 89% sub-goals, 100%
+prefs each). Every in-context arm (demos, skill files) solves no task with all preferences.
