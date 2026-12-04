@@ -1,0 +1,344 @@
+\documentclass[11pt]{article}
+
+% "final" = non-anonymous with author names (course report). Use "review" only for an anonymous draft.
+\usepackage[final]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}      % \toprule \midrule \bottomrule in tables
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{subcaption}    % side-by-side subfigures
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+
+% Short names for the conditions, so they read the same everywhere
+\newcommand{\czero}{\textsc{C0}}
+\newcommand{\cone}{\textsc{C1}}
+\newcommand{\ctwo}{\textsc{C2}}
+\newcommand{\cthree}{\textsc{C3}}
+\newcommand{\cfour}{\textsc{C4}}
+\newcommand{\cfive}{\textsc{C5}}
+\newcommand{\csix}{\textsc{C6}}
+
+%\setlength\titlebox{5cm}
+
+\title{Weights, Context, or Skill File?\\
+Personalizing Computer-Use Agents from a Few User Demonstrations}
+
+\author{Hanmo Zhang \\
+  Carnegie Mellon University \\
+  \texttt{[hanmo@cmu.edu]} \\\And
+  Rakshanda Hassan Abhinandan \\
+  Carnegie Mellon University \\
+  \texttt{[rrakshan@andrew.cmu.edu]} \\}
+
+\begin{document}
+\maketitle
+
+% ======================================================================
+\begin{abstract}
+% Research question, why it matters, approach, main findings, contribution.
+\end{abstract}
+
+% ======================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Computer-use agents can now operate real graphical interfaces from screenshots across a variety of applications \citep{uitars,osworld}. However, generic competence does not necessarily translate into utility for an individual user. People often perform the same task in different ways: when one user says ``schedule a meeting,'' they mean a 30-minute meeting with a 10-minute reminder, while another books an hour and adds no reminder. An agent that ignores these habits finishes the task but leaves the user to redo it. The question, then, is how to encode distinct preferences into a general agent, and how to do so at scale.
+
+Current systems rely on the user describing, in text, how to perform the desired actions. However, this method is often not natural for the user. Additionally, users cannot be expected to write down every preference, and many are habits they would not think to state. Demonstrating the task a few times is a more natural form of supervision. Prior work offers three mechanisms for this. In-context approaches supply past trajectories as exemplars at inference time \citep{incontext_gui}. Memory- and skill-based approaches induce reusable natural-language workflows or skill documents from experience and load them into the prompt \citep{awm,voyager,agentskills}. Parameter-efficient fine-tuning encodes user data directly in the model's weights; per-user adapters of this kind have proven effective for personalizing text generation \citep{lora,oppu,perpcs,lamp}. These methods have been well studied individually. However, there is little work that examines how they can be applied to individual commercial users of agentic technology. Three questions remain open: which mechanism best captures a user's preferences from a few demonstrations, whether gains from fine-tuning reflect the individual user rather than generic familiarity with the application, and how the answer changes as tasks grow longer.
+
+We address these questions with a controlled comparison. We construct a resettable mock workspace of email, calendar and file-storage applications, with programmatic checkers that score task success and adherence to each preference separately. We define three simulated users whose preferences conflict on the same four skills, so that satisfying one user necessarily violates the choices of another. For each user--skill pair, five demonstrations are provided to a fixed agent, UI-TARS-1.5-7B \citep{uitars15}, in one of three forms: as in-context exemplars, as a skill file summarized from the demonstrations by a separate model, or as a per-user LoRA adapter. We also evaluate the adapter combined with the skill file. Evaluation covers held-out short tasks and long-horizon tasks composed of three to five skills. Two controls separate personalization from general task acquisition: an adapter trained on other users' demonstrations, and a single adapter pooled across all users.
+
+Our contributions are as follows:
+\begin{itemize}
+  \item \textbf{A personalization testbed with conflicting users.} A resettable mock workspace (Mail, Calendar and Drive) with three simulated users who hold 15--16 preferences each and disagree on the same four skills: sending, filing, scheduling and organizing. It includes 56 short tasks, 60 long tasks built from six templates that chain 3--5 skills, and programmatic checkers that score task completion and each preference separately on the final application state (\S\ref{sec:data}).
+  \item \textbf{A demonstration pipeline in the agent's own action space.} A recorder that converts raw browser input into screenshot--action trajectories in UI-TARS format, used for both scripted and varied synthetic demonstrations. A generator that gives each user stable procedural habits (field order, keyboard versus mouse, navigation path, wording, pace) and adds per-demonstration noise, so that demonstrations differ both within and across users (\S\ref{sec:data-demos}).
+  \item \textbf{A controlled comparison of different preference adaptation methods.} The same five demonstrations per user and skill, given to one agent (UI-TARS-1.5-7B) as in-context exemplars, as skill files written by two separate models in three variants, as a per-(user, skill) LoRA adapter, or as an adapter combined with a skill file. These conditions are evaluated offline (teacher-forced step accuracy) and online (live episodes scored by the checkers) on short and long-horizon tasks (\S\ref{sec:method}).
+  \item \textbf{An end-to-end personalization tool.} The Studio, in which a user names a skill, records five demonstrations in the workspace, and receives a trained adapter for that skill without writing code. Training runs on Apple silicon (MLX) and on CUDA (PEFT) (\S\ref{sec:method-studio}).
+\end{itemize}
+% ======================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Personalizing LLMs and agents.}
+Personalization of language models has been well-studied for text generation. LaMP \citep{lamp} conditions outputs on a user profile retrieved into the prompt. OPPU \citep{oppu} and Per-Pcs \citep{perpcs} instead train or assemble a parameter-efficient module for each user. However, both these rely on already knowing user profiles. We emphasize task preferences rather than user profiles, which may differ between tasks and can be easily derived through demonstrations.
+
+\paragraph{Learning GUI skills from demonstrations.}
+Computer-use agents are trained on large collections of demonstrations and evaluated on shared benchmarks \citep{mind2web,webarena,osworld}. Native agents such as UI-TARS \citep{uitars} map screenshots directly to mouse and keyboard actions. Synapse \citep{incontext_gui} shows that past trajectories supplied as exemplars improve computer control at inference time. These methods are also well-studied, but there is no record of attempting to do this at-scale with many users on few demos.
+
+\paragraph{In-context learning.}
+LLMs can perform a new task from a few input--output examples placed in the prompt, without any update to their weights \citep{brown2020gpt3}. How much of the demonstrations' content these models actually use is less clear. \citet{min2022rethinking} find that performance depends largely on the format and label space of the examples and much less on whether the individual labels are correct. This suggests that demonstrations often signal what kind of task to perform rather than teach its specifics. In computer control, Synapse \citep{incontext_gui} supplies whole past trajectories as exemplars and improves task completion. Comparisons with fine-tuning on the same data find that the two generalize differently \citep{lampinen2025icl}. For personalization, the specifics are the point: a user's preferences are the exact values and steps in their demonstrations. We test whether a GUI agent given five such trajectories in context reproduces those details.
+
+\paragraph{Skill files and procedural memory.}
+Experiences can be stored as reusable text or code. Voyager \citep{voyager} builds a library of executable skills. Agent Workflow Memory \citep{awm} induces natural-language workflows from past trajectories and adds them to the prompt. Agent Skills \citep{agentskills} packages instructions as files that the agent loads when a task needs them. These methods target task competence and are evaluated against one standard of success. We use the same idea to summarize one user's demonstrations into a skill file and compare it directly with the other two mechanisms.
+
+\paragraph{Parameter-efficient adaptation.}
+LoRA \citep{lora} allows models to be fine-tuned on much smaller compute budgets and stores changes as configurable components that can be applied to model weights at will. Context can be distilled into weights \citep{snell2022context}, and in-context learning and fine-tuning generalize differently from the same data \citep{lampinen2025icl}. We evaluate the effectinveness of this method against skills and in-context learning, especially in an environment where there may only be 3-5 demonstrations of a particular skill.
+
+% ======================================================================
+\section{Data}
+\label{sec:data}
+
+We create our own synthetic workspace and data using Claude Fable 5.2.
+\subsection{Mock Workspace}
+\label{sec:data-env}
+
+We built a self-contained office workspace for a fictional company, Northwind, with three applications: Mail, Calendar and Drive (Figure~\ref{fig:workspace}). The applications are served as plain HTML pages by a local web server, and the agent interacts with them only through screenshots and mouse and keyboard input. Mail supports composing, searching, starring and moving messages between six folders. Calendar supports creating and editing events with a title, date, start time, duration, guests, location, video call and reminder. Drive supports browsing a folder tree, creating folders, and renaming and moving files.
+
+The workspace is fully resettable. Before every demonstration and every evaluation episode, a hidden control interface restores a fixed initial state and applies the task's setup, such as placing a receipt in \texttt{/Downloads}. The agent's browser cannot reach this interface. The clock is fixed to Monday, 16 November 2026, 09:00, so that relative dates in instructions such as ``Thursday afternoon'' always resolve to the same day. The initial state contains 15 contacts, 21 emails, 15 calendar events, and 14 files in 13 folders. It is identical for every user except for the user's own name, email address and manager.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/workspace_mail.png}
+  \caption{The Mail application in the mock workspace, as the agent sees it. Mail, Calendar and Drive share the top bar; the date is fixed to Monday, 16 November 2026.}
+  \label{fig:workspace}
+\end{figure}
+
+\subsection{Users and Tasks}
+\label{sec:data-users}
+
+We define three users with different roles: Alice, a product manager; Bob, a software engineer; and Carol, an operations lead. Each has a fixed way of performing each of the four skills (Table~\ref{tab:users}). The preferences are chosen to \emph{conflict}: for almost every setting, the three users want different values, so an agent that satisfies one user necessarily fails the others. The checkers score 13 preferences for Alice and Bob and 14 for Carol. Several preferences depend on the task; for example, the start time depends on whether the instruction asks for a morning or an afternoon meeting, and the receipt name depends on the vendor and date. None of the preferences is stated in the task instruction. The agent can learn them only from the user's demonstrations.
+
+\begin{table*}[t]
+  \centering
+  \small
+  \begin{tabular}{llll}
+    \toprule
+    \textbf{Preference} & \textbf{Alice} & \textbf{Bob} & \textbf{Carol} \\
+    \midrule
+    \multicolumn{4}{l}{\textit{Send email}} \\
+    \quad CC            & her manager                    & none                         & none \\
+    \quad BCC           & none                           & none                         & herself \\
+    \quad Subject       & prefix \texttt{[Update]}       & all lowercase                & prefix \texttt{Northwind |} \\
+    \quad Sign-off      & \texttt{Best, Alice}           & \texttt{- Bob}               & \texttt{Thanks! Carol} \\
+    \midrule
+    \multicolumn{4}{l}{\textit{File email}} \\
+    \quad Folder        & Archive                        & Follow-up                    & Finance \\
+    \quad Star          & no                             & no                           & yes \\
+    \midrule
+    \multicolumn{4}{l}{\textit{Schedule meeting}} \\
+    \quad Start (morning / afternoon) & 10:00 / 14:00    & 11:00 / 15:00                & 09:30 / 13:30 \\
+    \quad Duration      & 30 min                         & 50 min                       & 45 min \\
+    \quad Video call    & yes                            & no                           & yes \\
+    \quad Location      & none                           & Room 4B                      & none \\
+    \quad Reminder      & 10 min                         & none                         & 30 min \\
+    \quad Title prefix  & none                           & none                         & \texttt{Sync:} \\
+    \midrule
+    \multicolumn{4}{l}{\textit{Organize receipt}} \\
+    \quad Folder        & \texttt{/Finance/2026/Receipts} & \texttt{/Receipts}          & \texttt{/Expenses/}$\langle$month$\rangle$ \\
+    \quad File name     & \texttt{2026-11-12 Blue Bottle.pdf} & \texttt{blue-bottle-2026-11-12.pdf} & \texttt{Blue Bottle - Nov 12.pdf} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Preferences of the three simulated users, as scored by the checkers. File names show the format for a Blue Bottle receipt dated 12 November. Carol creates the month folder if it does not exist. Every folder and room listed here exists in every user's workspace.}
+  \label{tab:users}
+\end{table*}
+
+\subsection{Demonstrations}
+\label{sec:data-demos}
+
+\paragraph{Recording.}
+All demonstrations are captured by a recorder that is overlaid upon the GUI. The demonstrator works in a Chromium browser controlled by Playwright. A script injected into every page logs each click, key press and scroll, while the recorder captures a screenshot of the page every 0.1\,s. Raw events are merged into UI-TARS actions: consecutive key presses in one field become a single \texttt{type} action, and the full set is \texttt{click}, \texttt{type}, \texttt{hotkey}, \texttt{scroll} and \texttt{finished}. Each action is paired with the last screenshot that finished rendering \emph{before} the action began, so the model is trained to predict an action from the screen the demonstrator actually saw. A user can utilize the overlay to specify a skill they want to train and immediately begin recording the task.
+
+After each recording, UI-TARS annotates a \texttt{Thought} before each action. We give every recorded step a one-sentence thought generated from a template, naming the action and its target element. The thought describes only the current step and never explains it by the user's preference; the preference is expressed only in the action.
+
+\paragraph{Scripted demonstrations.}
+Our main demonstrations are scripted. For each skill, a driver reads the user's preferences and performs the task in the browser with real mouse clicks at the centre of each target element and key-by-key typing, through the same recorder a human would use. Each driver follows one fixed procedure and fixed text templates, so the five demonstrations of a given user and skill differ only in the task's details (recipient, date, vendor). The short-task set contains 168 demonstrations (3 users $\times$ 56 tasks) and 1{,}695 steps. Mean length ranges from 6.3 steps for filing an email to 14.3 for scheduling a meeting. Long-task demonstrations chain the same drivers and run to 30--60 steps.
+
+\paragraph{Varied demonstrations.}
+Scripted demonstrations are more uniform than a person's, which may favour fine-tuning. To test this, we also generate \emph{varied} demonstrations that reach the same outcomes by different paths. Each user has a stable profile of habits: field order, use of keyboard (Tab, Enter) versus mouse, whether an email is found by search or by scanning the inbox, typing speed and pauses. Each demonstration then draws noise around that profile: going back to add a CC, opening the wrong email first, a missed click. Email and event text is written separately for each user in that user's voice. Generation is seeded, so the set is reproducible; it contains 168 demonstrations and 1{,}643 steps. Both sets are synthetic: no demonstration in this paper was recorded by a human.
+
+\paragraph{Splits.}
+For each user and skill, the five training tasks provide the demonstrations given to every condition. Demonstrations of the three test tasks are used only for offline evaluation (\S\ref{sec:method-metrics}), and the dev tasks only for choosing training settings. In a production setting, a user would only need to record five training tasks.
+
+\subsection{Checkers}
+\label{sec:data-checkers}
+
+Each task has a programmatic checker that compares the workspace's final state with its state after reset. The checker scores outcomes only, not the actions taken, so any path that reaches the right state counts. \emph{Task success} is independent of the user. Each of the user's preferences (Table~\ref{tab:users}) is then scored as a separate pass or fail. We report \emph{preference adherence}, the fraction of preferences satisfied, and \emph{joint success}: the task is completed with every preference satisfied. Changes to items the task did not concern are recorded as collateral edits and reported separately. For long tasks, each sub-goal is checked with the same criteria. A long task succeeds only if every sub-goal does, and we also report the fraction of sub-goals completed and the fraction completed with all preferences.
+
+We validate the checkers on every user--task pair before use. The scripted demonstration must pass with all preferences and no collateral edits, and an agent that does nothing must fail. The final state produced for one user must also fail every other user's preferences, which confirms that each task can be completed correctly in only one way per user.
+
+% ======================================================================
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Models}
+\label{sec:method-agent}
+
+All experiments use UI-TARS-1.5-7B \citep{uitars15}, a native GUI agent built on Qwen2.5-VL-7B \citep{qwen25vl} that maps screenshots directly to mouse and keyboard actions. We use its standard computer-use prompt and action space (\texttt{click}, \texttt{type}, \texttt{hotkey}, \texttt{scroll}, \texttt{wait}, \texttt{finished}, among others), with click coordinates in screenshot pixels. At each step the agent receives the task instruction, its previous responses, and the three most recent screenshots; older steps keep their text only. It writes a short \texttt{Thought} and one \texttt{Action}, which we execute in the browser. An episode ends when the agent outputs \texttt{finished}, when it repeats the same action four times in a row, or at a step cap of 30 for short tasks and 90 for long tasks.
+
+\subsection{Conditions}
+\label{sec:method-conditions}
+
+Each condition gives the agent the same five training demonstrations per user and skill, in a different form (Table~\ref{tab:conditions}). \czero{} is the zero-shot agent. \cone{} places the demonstrations in the prompt as an instruction followed by the thought and action of every step. We omit the demonstrations' screenshots, since five demonstrations of up to 15 steps each would exceed the context budget, so the in-context condition sees the same text-level information as the skill-file writer. \ctwo{} places a skill file written from the demonstrations in the prompt (\S\ref{sec:method-skillfile}). \cthree{} fine-tunes a LoRA adapter on the demonstrations of one user and one skill (\S\ref{sec:method-lora}). \cfour{} combines the \cthree{} adapter with the \ctwo{} skill file.
+
+Two controls test whether an adapter learns the user or only the application. \cfive{} is trained on the \emph{other two} users' demonstrations of the same skill, and \csix{} is a single adapter pooled over all users and all skills. Both see more data than \cthree{}, but neither sees the target user's choices.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lp{5.4cm}}
+    \toprule
+    \textbf{Condition} & \textbf{What the agent receives} \\
+    \midrule
+    \czero{}  & Nothing: zero-shot \\
+    \cone{}   & The user's 5 demonstrations, as text, in the prompt \\
+    \ctwo{}   & A skill file written from the 5 demonstrations, in the prompt \\
+    \cthree{} & A LoRA adapter trained on the 5 demonstrations \\
+    \cfour{}  & \cthree{} adapter + \ctwo{} skill file \\
+    \midrule
+    \cfive{}  & Adapter trained on the other users' demonstrations of the same skill \\
+    \csix{}   & One adapter pooled over all users and skills \\
+    \bottomrule
+  \end{tabular}
+  \caption{Conditions. All use the same base agent and the same demonstrations; \cfive{} and \csix{} are controls.}
+  \label{tab:conditions}
+\end{table}
+
+\subsection{Per-User LoRA Training}
+\label{sec:method-lora}
+
+Each recorded step becomes one training example: the prompt the agent would see at that step, with the step's screenshot, the two before it, and the gold responses for all earlier steps, followed by the gold response as the target. The loss is computed only on the target response. Five demonstrations yield roughly 30 to 70 examples, depending on the skill. We train LoRA adapters \citep{lora} of rank 16 and scaling factor $\alpha = 16$, with dropout 0.05, on the query, key, value and output projections and the MLP projections of every layer of the language model; the vision encoder is frozen. We use AdamW with a learning rate of $5 \times 10^{-5}$, 20 warmup steps followed by a constant rate, batch size 1, and 4 epochs. Base weights are kept in bfloat16 and the adapter weights in float32. Higher learning rates were unstable in pilot runs, so training is stopped automatically if the loss diverges. The pooled control \csix{} is trained for a single epoch, since its training set is twelve times larger.
+
+\subsection{Skill-File Generation}
+\label{sec:method-skillfile}
+
+A skill file is a short Markdown document written by a separate model from the same five demonstrations. The writer receives each demonstration as its instruction and the thought and action of every step, the same text \cone{} receives. It is never given the user's preference list. The writer is asked to produce, in under 250 words, a document with fixed sections: when to use the skill, numbered general steps with slots for the details that change between demonstrations, the user's habits (every value that stays the same across demonstrations, quoted exactly), and a completion condition. We compare two writers, Qwen2.5-VL-7B-Instruct and Qwen2.5-VL-32B-Instruct (4-bit), and three variants: \emph{full} (steps and habits), \emph{shots} (full, plus the screenshot before the last action of two demonstrations), and \emph{habits} (habits only, no steps). The finished file is placed in the agent's prompt, under a heading that identifies it as notes on this user.
+
+\subsection{Evaluation Metrics}
+\label{sec:method-metrics}
+
+\paragraph{Offline.}
+We measure teacher-forced step accuracy on the demonstrations of the held-out test tasks. At each step the agent receives the gold history and the current screenshot and predicts one action. A prediction is correct if it has the same action type as the gold action and: for a click, it lands on the same interface element, the smallest interactive element under the point, judged from an element map recorded with each screenshot; for typing, the text matches exactly; for a key press, the keys match. This isolates single-step decisions from the compounding errors of a live episode.
+
+\paragraph{Online.}
+The agent runs live episodes on the held-out test tasks, and the checkers (\S\ref{sec:data-checkers}) score the final state. We report task success, preference adherence (the fraction of the user's preferences satisfied), and joint success (the task completed with every preference satisfied), together with the fraction of episodes stopped for looping. For long tasks we report full-task joint success, the fraction of sub-goals completed, and the fraction of sub-goals completed with all preferences.
+
+\subsection{Compute and Hyperparameters}
+\label{sec:method-compute}
+
+The experiments reported in Section~\ref{sec:results} ran on two NVIDIA RTX A6000 GPUs (48\,GB) with PyTorch and PEFT. In bfloat16, an agent step takes about 4\,s, and training one \cthree{} adapter takes about 30 minutes (roughly 6\,s per training step, 26\,GB peak memory). Development and the Studio run on an Apple M5 Ultra Mac Studio (96\,GB) with MLX \citep{mlxvlm}. All results use a single training seed (seed 0) and greedy decoding. Full hyperparameters are listed in Appendix~\ref{app:hparams}.
+
+% ======================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Short Tasks Across All User--Skill Pairs}
+\label{sec:results-short}
+
+\subsection{Is the Adapter Personal? Controls}
+\label{sec:results-controls}
+
+\subsection{Skill Files}
+\label{sec:results-skillfiles}
+
+\subsection{Long-Horizon Tasks}
+\label{sec:results-long}
+
+\subsection{Scripted vs.\ Varied Demonstrations}
+\label{sec:results-varied}
+
+\subsection{Failure Analysis}
+\label{sec:results-failures}
+
+% ---- Table skeleton (single column) ----
+% \begin{table}[t]
+%   \centering
+%   \small
+%   \begin{tabular}{lcccc}
+%     \toprule
+%      &  &  &  &  \\
+%     \midrule
+%      &  &  &  &  \\
+%     \bottomrule
+%   \end{tabular}
+%   \caption{}
+%   \label{tab:}
+% \end{table}
+
+% ---- Figure skeleton (single column) ----
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=\columnwidth]{figures/}
+%   \caption{}
+%   \label{fig:}
+% \end{figure}
+
+% ---- Figure skeleton (full width, two panels) ----
+% \begin{figure*}[t]
+%   \centering
+%   \begin{subfigure}{0.48\linewidth}
+%     \includegraphics[width=\linewidth]{figures/}
+%     \caption{}
+%   \end{subfigure}\hfill
+%   \begin{subfigure}{0.48\linewidth}
+%     \includegraphics[width=\linewidth]{figures/}
+%     \caption{}
+%   \end{subfigure}
+%   \caption{}
+%   \label{fig:}
+% \end{figure*}
+
+% ======================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Weights vs.\ Context vs.\ Skill File}
+\label{sec:disc-where}
+
+\subsection{Strengths and Weaknesses}
+\label{sec:disc-strengths}
+
+\subsection{Implications for Building Agents}
+\label{sec:disc-implications}
+
+% ======================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+% ======================================================================
+% Unnumbered end sections (required by the course)
+\section*{Limitations}
+
+\section*{Ethical Considerations}
+
+\section*{Team Member Contributions}
+
+% \section*{Acknowledgments}
+
+% ======================================================================
+\bibliography{custom}
+
+% ======================================================================
+\appendix
+
+\section{Implementation Details}
+\label{app:impl}
+
+\section{Personas and Preferences}
+\label{app:personas}
+
+\section{Task Instances}
+\label{app:tasks}
+
+\section{Prompts and Action Format}
+\label{app:prompts}
+
+\section{Hyperparameters}
+\label{app:hparams}
+
+\section{Additional Results}
+\label{app:results}
+
+\section{Studio Interface}
+\label{app:studio}
+
+\end{document}
